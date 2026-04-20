@@ -124,7 +124,7 @@ async function updateObjectList() {
 
       objects.forEach(object => {
         const li = document.createElement("li");
-        li.innerHTML = `<pre>${JSON.stringify(object, null, 2)}</pre> <button onclick="deleteObject('${object.key}')">Delete</button>`;
+        li.innerHTML = `<pre>${JSON.stringify(object, null, 2)}</pre> <button onclick="downloadObject('${object.key}')">Download</button> <button onclick="deleteObject('${object.key}')">Delete</button>`;
         list.appendChild(li);
       });
     });
@@ -139,6 +139,12 @@ function deleteObject(key) {
     setStatus(`Deleted object ${key}`);
     updateObjectList();
   });
+}
+
+async function downloadObject(key) {
+  const res = await fetch(`/uploads/download-url?key=${encodeURIComponent(key)}`);
+  const { url } = await res.json();
+  window.open(url, "_blank");
 }
 
 updateUploadList();

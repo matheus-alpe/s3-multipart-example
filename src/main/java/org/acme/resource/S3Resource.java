@@ -6,6 +6,7 @@ import org.acme.dto.AbortMultipartRequestDTO;
 import org.acme.dto.MultipartBodyDTO;
 import org.acme.dto.MultipartDTO;
 import org.acme.dto.MultipartUploadDTO;
+import org.acme.dto.PresignedDownloadResponseDTO;
 import org.acme.dto.PresignedPartDTO;
 import org.acme.dto.S3ObjectDTO;
 import org.acme.dto.StartRequestDTO;
@@ -16,6 +17,7 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.QueryParam;
 
 @Path("/uploads")
 public class S3Resource {
@@ -51,6 +53,12 @@ public class S3Resource {
                         obj.eTag(),
                         obj.storageClassAsString()))
                 .toList();
+    }
+
+    @GET
+    @Path("/download-url")
+    public PresignedDownloadResponseDTO downloadUrl(@QueryParam("key") String key) {
+        return new PresignedDownloadResponseDTO(s3Service.generatePresignedDownloadUrl(key));
     }
 
     @POST

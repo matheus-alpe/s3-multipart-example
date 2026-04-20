@@ -17,11 +17,13 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
 import software.amazon.awssdk.services.s3.model.MultipartUpload;
 import software.amazon.awssdk.services.s3.model.Part;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 @ApplicationScoped
 public class S3Service {
@@ -33,6 +35,9 @@ public class S3Service {
 
         @ConfigProperty(name = "s3.bucket", defaultValue = "fallback-upload-bucket")
         String bucket;
+
+        @ConfigProperty(name = "s3.presigned-download-expiry-minutes", defaultValue = "15")
+        long presignedDownloadExpiryMinutes;
 
         public S3Service(
                         @ConfigProperty(name = "s3.endpoint") String endpoint,
@@ -153,6 +158,24 @@ public class S3Service {
                                 .key(key)
                                 .uploadId(uploadId));
                 LOG.infof("Multipart upload aborted for key: %s", key);
+        }
+
+        public String generatePresignedDownloadUrl(String key) {
+                LOG.infof("Generating presigned download URL for key: %s", key);
+                var getObjectRequest = GetObjectRequest.builder()
+                                .bucket(this.bucket)
+                                .key(key)
+                                .responseContentDisposition("attachment; filename=\"" + key + "\"")
+                                .build();
+
+                var presignRequest = GetObjectPresignRequest.builder()
+                                .signatureDuration(Duration.ofMinutes(presignedDownloadExpiryMinutes))
+                                .getObjectRequest(getObjectRequest)
+                                .build();
+
+                String url = presigner.presignGetObject(presignRequest).url().toString();
+                LOG.infof("Generated presigned download URL for key: %s", key);
+                return url;
         }
 
         public void deleteObject(String key) {
