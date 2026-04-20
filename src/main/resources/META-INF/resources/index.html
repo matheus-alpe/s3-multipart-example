@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Multipart Upload</title>
+</head>
+<body>
+
+  <h2>Upload file (multipart)</h2>
+
+  <input type="file" id="fileInput" />
+  <button onclick="upload()">Upload</button>
+
+  <p id="status"></p>
+
+  <h2>Ongoing multipart uploads</h2>
+  <ul id="uploads-multipart">
+  </ul>
+
+  <h2>Uploaded objects</h2>
+  <ul id="uploads-objects">
+  </ul>
+<script>
+const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
+
+async function upload() {
+  const file = document.getElementById("fileInput").files[0];
+  if (!file) return alert("Select a file");
+
+  setStatus("Starting upload...");
+
+  // 1️⃣ Start upload
+  const startRes = await fetch("/uploads/start", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ filename: file.name })
+  });
+
+  const { uploadId, key } = await startRes.json();
+
+  const totalParts = Math.ceil(file.size / CHUNK_SIZE);
+  const parts = Array.from({ length: totalParts }, (_, i) => i + 1);
+
+  // 2️⃣ Get presigned URLs
+  const urlsRes = await fetch("/uploads/urls", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ uploadId, key, parts })
+  });
+
+  const urls = await urlsRes.json();
+
+  setStatus("Uploading parts...");
+  updateUploadList();
+
+  // 3️⃣ Upload parts in parallel
+  await Promise.all(
+    urls.map(async ({ partNumber, url }) => {
+
+      const start = (partNumber - 1) * CHUNK_SIZE;
+      const end = Math.min(start + CHUNK_SIZE, file.size);
+
+      const chunk = file.slice(start, end);
+
+      await fetch(url, {
+        method: "PUT",
+        body: chunk
+      });
+
+      setStatus(`Uploaded part ${partNumber}/${totalParts}`);
+    })
+  );
+
+  setStatus("Completing upload...");
+
+  // 4️⃣ Complete upload — ETags are fetched server-side from MinIO
+  await fetch("/uploads/complete", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ uploadId, key })
+  });
+
+  setStatus("✅ Upload complete!");
+  updateObjectList();
+  updateUploadList();
+}
+
+function setStatus(msg) {
+  document.getElementById("status").innerText = msg;
+}
+
+async function updateUploadList() {
+  await fetch("/uploads/list-multipart")
+    .then(res => res.json())
+    .then(uploads => {
+      const list = document.getElementById("uploads-multipart");
+      list.innerHTML = "";
+
+      uploads.forEach(upload => {
+        const li = document.createElement("li");
+        li.innerHTML = `<pre>${JSON.stringify(upload, null, 2)}</pre> <button onclick="abortUpload('${upload.uploadId}', '${upload.key}')">Abort</button>`;
+        list.appendChild(li);
+      });
+    });
+}
+
+function abortUpload(uploadId, key) {
+  fetch("/uploads/abort", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ uploadId, key })
+  }).then(() => {
+    setStatus(`Aborted upload ${uploadId}`);
+    updateUploadList();
+  });
+}
+
+async function updateObjectList() {
+  await fetch("/uploads/list-objects")
+    .then(res => res.json())
+    .then(objects => {
+      const list = document.getElementById("uploads-objects");
+      list.innerHTML = "";
+
+      objects.forEach(object => {
+        const li = document.createElement("li");
+        li.innerHTML = `<pre>${JSON.stringify(object, null, 2)}</pre> <button onclick="deleteObject('${object.key}')">Delete</button>`;
+        list.appendChild(li);
+      });
+    });
+}
+
+function deleteObject(key) {
+  fetch("/uploads/delete-object", {
+    method: "DELETE",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ key })
+  }).then(() => {
+    setStatus(`Deleted object ${key}`);
+    updateObjectList();
+  });
+}
+
+updateUploadList();
+updateObjectList();
+</script>
+
+</body>
+</html>
